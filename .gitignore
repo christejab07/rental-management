@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+playground-1.mongodb.js
 
 # next.js
 /.next/

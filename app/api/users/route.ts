@@ -60,14 +60,8 @@ export async function POST(request: Request) {
       );
     }
     
-    // Validate role
-    const assignedRole = role || 'viewer';
-    if (!['admin', 'viewer'].includes(assignedRole)) {
-      return NextResponse.json(
-        { error: 'Role must be admin or viewer' },
-        { status: 400 }
-      );
-    }
+    // Only admin role allowed
+    const assignedRole = 'admin';
     
     // Hash password and create user
     const hashedPassword = await hashPassword(password);

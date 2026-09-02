@@ -7,16 +7,16 @@ import { redirect } from 'next/navigation';
 import { ObjectId, Document, WithId } from 'mongodb';
 import { SafeUser } from '@/types';
 
-// Helper to convert MongoDB document to SafeUser
+// Helper to convert MongoDB document to a plain serializable shape for client props.
 function documentToSafeUser(doc: WithId<Document>): SafeUser {
   return {
-    _id: doc._id,
+    _id: doc._id.toString(),
     name: doc.name,
     email: doc.email,
     role: doc.role,
-    createdBy: doc.createdBy,
-    createdAt: doc.createdAt,
-    updatedAt: doc.updatedAt,
+    createdBy: doc.createdBy ? doc.createdBy.toString() : null,
+    createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : new Date(doc.createdAt).toISOString(),
+    updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : new Date(doc.updatedAt).toISOString(),
   };
 }
 
@@ -25,7 +25,7 @@ export async function createUser(formData: FormData) {
   const name = formData.get('name') as string;
   const email = formData.get('email') as string;
   const password = formData.get('password') as string;
-  const role = (formData.get('role') as 'admin' | 'viewer') || 'viewer';
+  const role = (formData.get('role') as 'admin' ) || 'admin';
   
   if (!name || !email || !password) {
     return { error: 'All fields are required' };
@@ -59,7 +59,7 @@ export async function createUser(formData: FormData) {
     email,
     password: hashedPassword,
     role,
-    createdBy: currentUser._id,
+    createdBy: new ObjectId(currentUser._id),
     createdAt: new Date(),
     updatedAt: new Date(),
   });
@@ -167,7 +167,7 @@ export async function deleteUser(userId: string) {
     return { error: 'Unauthorized' };
   }
   
-  if (currentUser._id.toString() === userId) {
+  if (currentUser._id === userId) {
     return { error: 'Cannot delete your own account' };
   }
   

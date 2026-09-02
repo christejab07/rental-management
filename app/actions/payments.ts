@@ -6,6 +6,11 @@ import { revalidatePath } from 'next/cache';
 import { getCurrentUser } from './auth';
 import { PaymentData } from '@/types/payment';
 
+// Helper to check if user can modify data
+function canModify(user: any): boolean {
+  return user && (user.role === 'super_admin' || user.role === 'admin');
+}
+
 // Helper to get current month string
 function getCurrentMonth(): string {
   const now = new Date();
@@ -39,6 +44,9 @@ export async function registerPayment(formData: FormData) {
   if (!currentUser) {
     return { error: 'You must be logged in' };
   }
+  if (!canModify(currentUser)) {
+    return { error: 'Viewers cannot register payments' };
+  }
   
   const houseId = formData.get('houseId') as string;
   const amountPaid = parseFloat(formData.get('amount') as string);
@@ -58,13 +66,14 @@ export async function registerPayment(formData: FormData) {
   const client = await clientPromise;
   const db = client.db('rental_system');
   
-  // Get house details
+  // Get house details and verify ownership
   const house = await db.collection('houses').findOne({ 
-    _id: new ObjectId(houseId) 
+    _id: new ObjectId(houseId),
+    ownerId: new ObjectId(currentUser._id)
   });
   
   if (!house) {
-    return { error: 'House not found' };
+    return { error: 'House not found or you do not have permission' };
   }
   
   const currentMonth = getCurrentMonth();
@@ -142,7 +151,7 @@ export async function registerPayment(formData: FormData) {
   };
 }
 
-// Get payments for a house
+// Get payments for a house (only if owned by current user)
 export async function getHousePayments(houseId: string): Promise<{ payments: PaymentData[] } | { error: string }> {
   const currentUser = await getCurrentUser();
   
@@ -152,6 +161,15 @@ export async function getHousePayments(houseId: string): Promise<{ payments: Pay
   
   const client = await clientPromise;
   const db = client.db('rental_system');
+  
+  const house = await db.collection('houses').findOne({ 
+    _id: new ObjectId(houseId),
+    ownerId: new ObjectId(currentUser._id)
+  });
+  
+  if (!house) {
+    return { error: 'House not found or you do not have permission' };
+  }
   
   const docs = await db.collection('payments')
     .find({ houseId: new ObjectId(houseId) })
@@ -174,8 +192,20 @@ export async function getAllPayments(): Promise<{ payments: PaymentData[] } | { 
   const client = await clientPromise;
   const db = client.db('rental_system');
   
+    // First get all house IDs owned by current user
+  const userHouses = await db.collection('houses')
+    .find({ ownerId: new ObjectId(currentUser._id) })
+    .project({ _id: 1 })
+    .toArray();
+  
+  const houseIds = userHouses.map(h => h._id);
+  
+  if (houseIds.length === 0) {
+    return { payments: [] };
+  }
+  
   const docs = await db.collection('payments')
-    .find({})
+    .find({ houseId: { $in: houseIds } })
     .sort({ paymentDate: -1 })
     .limit(100)
     .toArray();

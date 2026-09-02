@@ -40,8 +40,6 @@ export default function UserManagementClient({ users, currentUser }: Props) {
         return <span className="px-2 py-1 text-xs font-medium bg-purple-100 text-purple-800 rounded-full">Super Admin</span>;
       case 'admin':
           return <span className="px-2 py-1 text-xs font-medium bg-primary-100 text-primary-800 rounded-full">Admin</span>;
-      case 'viewer':
-        return <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">Viewer</span>;
       default:
         return null;
     }
@@ -74,7 +72,7 @@ export default function UserManagementClient({ users, currentUser }: Props) {
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Created
-              </th>
+              </th> 
               <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Actions
               </th>
@@ -82,11 +80,11 @@ export default function UserManagementClient({ users, currentUser }: Props) {
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {users.map((user) => (
-              <tr key={user._id.toString()}>
+              <tr key={user._id}>
                 <td className="px-6 py-4 whitespace-nowrap">
                   <div className="text-sm font-medium text-gray-900">
                     {user.name}
-                    {user._id.toString() === currentUser._id.toString() && (
+                    {user._id === currentUser._id && (
                       <span className="ml-2 text-xs text-gray-500">(You)</span>
                     )}
                   </div>
@@ -103,13 +101,13 @@ export default function UserManagementClient({ users, currentUser }: Props) {
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-right">
-                  {user._id.toString() !== currentUser._id.toString() && (
+                  {user._id !== currentUser._id && (
                     <button
-                      onClick={() => handleDelete(user._id.toString())}
-                      disabled={deletingId === user._id.toString()}
+                      onClick={() => handleDelete(user._id)}
+                      disabled={deletingId === user._id}
                       className="text-red-600 hover:text-red-900 text-sm font-medium disabled:opacity-50"
                     >
-                      {deletingId === user._id.toString() ? 'Deleting...' : 'Delete'}
+                      {deletingId === user._id ? 'Deleting...' : 'Delete'}
                     </button>
                   )}
                 </td>

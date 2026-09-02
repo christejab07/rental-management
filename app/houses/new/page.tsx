@@ -58,15 +58,15 @@ export default function NewHousePage() {
             
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Monthly Rent ($) *
+                Monthly Rent (RWF) *
               </label>
               <input
                 name="monthlyRent"
                 type="number"
-                step="0.01"
+                step=""
                 min="0"
                 required
-                placeholder="450.00"
+                placeholder="100,000"
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500"
               />
             </div>

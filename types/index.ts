@@ -5,17 +5,26 @@ export interface User {
   name: string;
   email: string;
   password?: string; // Password is optional when returned from DB (we exclude it)
-  role: 'super_admin' | 'admin' | 'viewer';
+  role: 'super_admin' | 'admin';
   createdBy?: ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
 
-// Helper type for User without password (safe to send to client)
-export type SafeUser = Omit<User, 'password'>;
+// Helper type for User without password, converted to a plain serializable shape for client props.
+export interface SafeUser {
+  _id: string;
+  name: string;
+  email: string;
+  role: 'super_admin' | 'admin';
+  createdBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface House {
   _id: ObjectId;
+  ownerId: ObjectId;
   houseNumber: string;
   monthlyRent: number;
   paymentDeadlineDay: number;
