@@ -1,15 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useState, useEffect, use } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { registerPayment } from '@/app/actions/payments';
 import { formatCurrency } from '@/lib/utils';
 
-export default function PayHousePage() {
+interface Props {
+  params: Promise<{ id: string }>;
+}
+
+export default function PayHousePage({ params }: Props) {
+  const { id: houseId } = use(params);
   const router = useRouter();
-  const params = useParams();
-  const houseId = params.id as string;
   
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'MomoPay' | 'Cash'>('Cash');
@@ -20,18 +23,18 @@ export default function PayHousePage() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   
-  // This would come from server in a real app
   const [monthlyRent, setMonthlyRent] = useState(0);
   const [houseNumber, setHouseNumber] = useState('');
+  const [currentBalance, setCurrentBalance] = useState(0);
   
   useEffect(() => {
-    // Fetch house details
     fetch(`/api/houses/${houseId}`)
       .then(res => res.json())
       .then(data => {
         if (data.house) {
           setMonthlyRent(data.house.monthlyRent);
           setHouseNumber(data.house.houseNumber);
+          setCurrentBalance(data.house.currentStatus?.balanceRemaining || data.house.monthlyRent);
         }
       })
       .catch(err => console.error('Failed to fetch house:', err));
@@ -40,18 +43,18 @@ export default function PayHousePage() {
   const handleAmountChange = (value: string) => {
     setAmount(value);
     const numValue = parseFloat(value) || 0;
-    setShowPromiseDate(numValue > 0 && numValue < monthlyRent);
-  };
-  
-  const handleHalfPayment = () => {
-    const half = (monthlyRent / 2).toFixed(2);
-    setAmount(half);
-    setShowPromiseDate(true);
+    setShowPromiseDate(numValue > 0 && numValue < currentBalance);
   };
   
   const handleFullPayment = () => {
-    setAmount(monthlyRent.toFixed(2));
+    setAmount(currentBalance.toFixed(2));
     setShowPromiseDate(false);
+  };
+  
+  const handleHalfPayment = () => {
+    const half = (currentBalance / 2).toFixed(2);
+    setAmount(half);
+    setShowPromiseDate(true);
   };
   
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -62,30 +65,24 @@ export default function PayHousePage() {
     
     const formData = new FormData(event.currentTarget);
     formData.append('houseId', houseId);
-    if (promiseDate) {
-      formData.append('promiseDate', promiseDate);
-    }
     
     const result = await registerPayment(formData);
     
     if (result.error) {
       setError(result.error);
+      setLoading(false);
     } else {
       setSuccess(result.message || 'Payment registered successfully!');
-      // Reset form
       setAmount('');
       setNotes('');
       setPromiseDate('');
       setShowPromiseDate(false);
       
-      // Redirect after 2 seconds
       setTimeout(() => {
         router.push(`/houses/${houseId}`);
         router.refresh();
       }, 2000);
     }
-    
-    setLoading(false);
   }
   
   return (
@@ -95,12 +92,12 @@ export default function PayHousePage() {
           <div>
             <h2 className="text-2xl font-bold text-gray-900">Register Payment</h2>
             <p className="text-gray-600 mt-1">
-              House {houseNumber} - Monthly Rent: {formatCurrency(monthlyRent)}
+              House {houseNumber} - Balance: {formatCurrency(currentBalance)}
             </p>
           </div>
           <Link
             href={`/houses/${houseId}`}
-            className="text-primary-600 hover:text-primary-800"
+            className="text-primary-600 hover:text-primary-700"
           >
             ← Back to House
           </Link>
@@ -116,7 +113,7 @@ export default function PayHousePage() {
           )}
           
           {success && (
-            <div className="bg-green-50 border border-green-200 text-green-600 px-4 py-3 rounded">
+            <div className="bg-primary-50 border border-primary-200 text-primary-700 px-4 py-3 rounded">
               {success}
             </div>
           )}
@@ -135,29 +132,29 @@ export default function PayHousePage() {
               min="0.01"
               required
               placeholder="0.00"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 text-lg"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 text-lg"
             />
             <div className="flex gap-2 mt-2">
               <button
                 type="button"
                 onClick={handleHalfPayment}
-                className="px-3 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200 border"
+                className="px-3 py-1 text-sm bg-surface-100 rounded hover:bg-surface-200 border"
               >
-                Pay Half ({formatCurrency(monthlyRent / 2)})
+                Pay Half ({formatCurrency(currentBalance / 2)})
               </button>
               <button
                 type="button"
                 onClick={handleFullPayment}
-                className="px-3 py-1 text-sm bg-gray-100 rounded hover:bg-gray-200 border"
+                className="px-3 py-1 text-sm bg-surface-100 rounded hover:bg-surface-200 border"
               >
-                Pay Full ({formatCurrency(monthlyRent)})
+                Pay Full Balance ({formatCurrency(currentBalance)})
               </button>
             </div>
             {amount && (
               <p className="text-sm text-gray-500 mt-2">
-                {parseFloat(amount) >= monthlyRent 
+                {parseFloat(amount) >= currentBalance 
                   ? 'Full payment' 
-                  : `Partial payment - Balance remaining: ${formatCurrency(monthlyRent - parseFloat(amount || '0'))}`}
+                  : `Partial payment - Balance remaining: ${formatCurrency(currentBalance - parseFloat(amount || '0'))}`}
               </p>
             )}
           </div>
@@ -213,7 +210,6 @@ export default function PayHousePage() {
               <input
                 type="date"
                 name="promiseDate"
-                title='promiseDate'
                 value={promiseDate}
                 onChange={(e) => setPromiseDate(e.target.value)}
                 min={new Date().toISOString().split('T')[0]}
@@ -232,7 +228,7 @@ export default function PayHousePage() {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              placeholder="e.g., Paid via John's M-Pesa account..."
+              placeholder="e.g., Paid via M-Pesa..."
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500"
             />
           </div>

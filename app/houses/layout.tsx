@@ -14,9 +14,8 @@ export default async function HousesLayout({
   }
   
   return (
-    <div className="min-h-screen bg-surface-100">
+    <div className="min-h-screen bg-surface-50">
       <Nav user={user} />
-
       <main className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         {children}
       </main>

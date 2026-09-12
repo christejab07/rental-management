@@ -18,20 +18,25 @@
     "postcss": "^8.5.10",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "resend": "^6.28.0",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
-    "autoprefixer": "^10.4.14",
     "@tailwindcss/postcss": "^4.2.4",
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "autoprefixer": "^10.4.14",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4.2.4",
     "tsx": "^4.21.0",
     "typescript": "^5"
+  },
+  "allowScripts": {
+    "esbuild@0.27.7": true,
+    "unrs-resolver@1.11.1": true
   }
 }

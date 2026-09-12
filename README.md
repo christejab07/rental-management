@@ -27,8 +27,8 @@ A private property management system for landlords to track houses, tenants, and
 
 1. Clone the repository
 ```bash
-git clone <your-repo-url>
-cd rental-manager
+git clone https://github.com/christejab07/rental-management.git
+cd rental-management
 ```
 2. Install dependencies
 
