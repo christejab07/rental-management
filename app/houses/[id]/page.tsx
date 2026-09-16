@@ -39,23 +39,29 @@ export default async function HouseDetailPage({ params }: Props) {
   return (
     <div>
       <div className="mb-6">
-        <div className="flex justify-between items-start">
+        <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start mb-6">
           <div>
             <h2 className="text-2xl font-bold text-gray-900">
               House {house.houseNumber}
             </h2>
             <p className="text-gray-600 mt-1">Manage this rental property</p>
           </div>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-2 sm:gap-3">
+            <Link
+              href={`/houses/${id}/edit`}
+              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-surface-100 text-sm"
+            >
+              Edit
+            </Link>
             <Link
               href={`/houses/${id}/payments`}
-              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-surface-100"
+              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-surface-100 text-sm"
             >
               Payment History
             </Link>
             <Link
               href={`/houses/${id}/pay`}
-              className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700"
+              className="px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 text-sm"
             >
               Register Payment
             </Link>

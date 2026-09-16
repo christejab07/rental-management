@@ -2,10 +2,31 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { logoutUser } from '@/app/actions/auth';
 
 export default function Nav({ user }: { user: any }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  const isActive = (path: string) => {
+    if (path === '/dashboard') return pathname === '/dashboard';
+    return pathname === path || pathname.startsWith(path + '/');
+  };
+
+  const desktopLink = (path: string) =>
+    `px-3 py-2 rounded-md text-sm font-medium ${
+      isActive(path)
+        ? 'bg-primary-100 text-primary-900'
+        : 'text-gray-700 hover:text-gray-900'
+    }`;
+
+  const mobileLink = (path: string) =>
+    `block px-3 py-2 rounded-md text-base font-medium ${
+      isActive(path)
+        ? 'bg-primary-100 text-primary-900'
+        : 'text-gray-700 hover:bg-gray-50'
+    }`;
 
   return (
     <header className="bg-white shadow-sm border-b">
@@ -13,12 +34,29 @@ export default function Nav({ user }: { user: any }) {
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center">
             <h1 className="text-xl font-semibold text-gray-900">Rental Manager</h1>
-            <nav className="hidden md:flex ml-10 space-x-4 items-baseline">
-              <Link href="/dashboard" className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">Dashboard</Link>
-              <Link href="/houses" className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">Houses</Link>
-              <Link href="/houses/new" className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">Add House</Link>
+            <nav className="hidden md:flex ml-10 space-x-2 items-baseline">
+              <Link href="/dashboard" className={desktopLink('/dashboard')}>
+                Dashboard
+              </Link>
+              <Link href="/houses" className={desktopLink('/houses')}>
+                Houses
+              </Link>
+              <Link href="/payments" className={desktopLink('/payments')}>
+                Payments
+              </Link>
+              <Link
+                href="/dashboard/notifications"
+                className={desktopLink('/dashboard/notifications')}
+              >
+                Notifications
+              </Link>
               {user?.role === 'super_admin' && (
-                <Link href="/dashboard/users" className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">Users</Link>
+                <Link
+                  href="/dashboard/users"
+                  className={desktopLink('/dashboard/users')}
+                >
+                  Users
+                </Link>
               )}
             </nav>
           </div>
@@ -28,11 +66,15 @@ export default function Nav({ user }: { user: any }) {
               <span className="text-sm text-gray-600">
                 {user?.email}
                 {user?.role === 'super_admin' && (
-                  <span className="ml-2 px-2 py-1 text-xs bg-purple-100 text-purple-800 rounded-full">Super Admin</span>
+                  <span className="ml-2 px-2 py-1 text-xs bg-purple-100 text-purple-800 rounded-full">
+                    Super Admin
+                  </span>
                 )}
               </span>
               <form action={logoutUser}>
-                <button type="submit" className="text-sm text-red-600 hover:text-red-800">Logout</button>
+                <button type="submit" className="text-sm text-red-600 hover:text-red-800">
+                  Logout
+                </button>
               </form>
             </div>
 
@@ -62,17 +104,33 @@ export default function Nav({ user }: { user: any }) {
       {open && (
         <div className="md:hidden">
           <div className="px-2 pt-2 pb-3 space-y-1">
-            <Link href="/dashboard" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Dashboard</Link>
-            <Link href="/houses" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Houses</Link>
-            <Link href="/houses/new" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Add House</Link>
+            <Link href="/dashboard" className={mobileLink('/dashboard')}>
+              Dashboard
+            </Link>
+            <Link href="/houses" className={mobileLink('/houses')}>
+              Houses
+            </Link>
+            <Link href="/payments" className={mobileLink('/payments')}>
+              Payments
+            </Link>
+            <Link
+              href="/dashboard/notifications"
+              className={mobileLink('/dashboard/notifications')}
+            >
+              Notifications
+            </Link>
             {user?.role === 'super_admin' && (
-              <Link href="/dashboard/users" className="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-50">Users</Link>
+              <Link href="/dashboard/users" className={mobileLink('/dashboard/users')}>
+                Users
+              </Link>
             )}
           </div>
           <div className="border-t px-4 py-3">
             <div className="text-sm text-gray-600 mb-2">{user?.email}</div>
             <form action={logoutUser}>
-              <button type="submit" className="w-full text-left text-sm text-red-600 hover:text-red-800">Logout</button>
+              <button type="submit" className="w-full text-left text-sm text-red-600 hover:text-red-800">
+                Logout
+              </button>
             </form>
           </div>
         </div>

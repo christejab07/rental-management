@@ -88,7 +88,7 @@ export default function PayHousePage({ params }: Props) {
   return (
     <div>
       <div className="mb-6">
-        <div className="flex justify-between items-center">
+        <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-6">
           <div>
             <h2 className="text-2xl font-bold text-gray-900">Register Payment</h2>
             <p className="text-gray-600 mt-1">
@@ -97,7 +97,7 @@ export default function PayHousePage({ params }: Props) {
           </div>
           <Link
             href={`/houses/${houseId}`}
-            className="text-primary-600 hover:text-primary-700"
+            className="text-primary-600 hover:text-primary-700 text-sm"
           >
             ← Back to House
           </Link>
@@ -164,7 +164,7 @@ export default function PayHousePage({ params }: Props) {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Payment Method *
             </label>
-            <div className="flex gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className={`flex items-center p-4 border-2 rounded-lg cursor-pointer transition ${
                 method === 'MomoPay' ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'
               }`}>
