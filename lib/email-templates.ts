@@ -112,22 +112,22 @@ function getNotificationConfig(
     case 'REMINDER':
       return {
         title: '📅 Rent Due Today',
-        message: `This is a friendly reminder that rent for House ${data.houseNumber} is due today (Day ${data.deadlineDay}). The outstanding balance is RWF ${balance}.`,
+        message: `This is a friendly reminder that rent for House ${data.houseNumber} is due today (Day ${data.deadlineDay}). The remaining balance is RWF ${balance}.`,
       };
     case 'OVERDUE':
       return {
         title: '⚠️ Payment Overdue',
-        message: `Rent for House ${data.houseNumber} was due on Day ${data.deadlineDay} and has not been paid in full yet. The outstanding balance is RWF ${balance}.`,
+        message: `Rent for House ${data.houseNumber} was due on Day ${data.deadlineDay} and has not been paid in full yet. The remaining balance is RWF ${balance}.`,
       };
     case 'FINAL_OVERDUE':
       return {
         title: '🚨 Final Overdue Notice',
-        message: `This is a final notice. Rent for House ${data.houseNumber} is significantly overdue. Please settle the outstanding balance of RWF ${balance} as soon as possible.`,
+        message: `This is a final notice. Rent for House ${data.houseNumber} is significantly overdue. Please settle the remaining balance of RWF ${balance} as soon as possible.`,
       };
     case 'PROMISE_BROKEN':
       return {
         title: '❗ Payment Promise Not Kept',
-        message: `The tenant of House ${data.houseNumber} promised to pay the remaining balance by ${data.promiseDate}, but the payment has not been received. Outstanding balance: RWF ${balance}.`,
+        message: `The tenant of House ${data.houseNumber} promised to pay the remaining balance by ${data.promiseDate}, but the payment has not been received. Remaining balance: RWF ${balance}.`,
       };
   }
 }

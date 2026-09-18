@@ -66,7 +66,7 @@ export default async function DashboardPage() {
           valueClass="text-primary-600"
         />
         <StatCard
-          label="Outstanding"
+          label="Remaining"
           value={formatCurrency(totalOutstanding)}
           valueClass={totalOutstanding > 0 ? 'text-red-600' : 'text-gray-900'}
         />

@@ -1,5 +1,5 @@
 import clientPromise from '@/lib/mongodb';
-import { resend, EMAIL_FROM } from '@/lib/email';
+import { sendEmail } from '@/lib/email';
 import {
   renderRentNotificationEmail,
   getSubject,
@@ -55,24 +55,24 @@ async function sendAndLog(
   };
 
   try {
-    const { error } = await resend.emails.send({
-  from: EMAIL_FROM,
-  to: house.notificationEmail,
-  subject: getSubject(type, house.houseNumber),
-  html: renderRentNotificationEmail({
-    type,
-    houseNumber: house.houseNumber,
-    monthlyRent: house.monthlyRent,
-    balanceRemaining: balance,
-    deadlineDay: house.paymentDeadlineDay,
-    numberOfTenants: house.numberOfTenants,
-    tenantNotes: house.tenantNotes,
-    promiseDate,
-    appUrl: process.env.NEXT_PUBLIC_APP_URL,
-  }),
-});
-    if (error) {
-      result.error = error.message;
+    const sendResult = await sendEmail({
+      to: house.notificationEmail,
+      subject: getSubject(type, house.houseNumber),
+      html: renderRentNotificationEmail({
+        type,
+        houseNumber: house.houseNumber,
+        monthlyRent: house.monthlyRent,
+        balanceRemaining: balance,
+        deadlineDay: house.paymentDeadlineDay,
+        numberOfTenants: house.numberOfTenants,
+        tenantNotes: house.tenantNotes,
+        promiseDate,
+        appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      }),
+    });
+
+    if (!sendResult.success) {
+      result.error = sendResult.error;
       return result;
     }
 
