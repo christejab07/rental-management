@@ -96,6 +96,7 @@ async function sendAndLog(
 }
 
 // Main entry point
+// Main entry point
 export async function sendNotificationsForToday(): Promise<{
   total: number;
   results: NotificationResult[];
@@ -104,89 +105,108 @@ export async function sendNotificationsForToday(): Promise<{
   const db = client.db('rental_system');
 
   const today = new Date();
-  const todayDay = today.getDate();
+  today.setHours(0, 0, 0, 0); // normalize to midnight
+
   const currentMonth = getCurrentMonth();
-  
   const results: NotificationResult[] = [];
 
+  // Helper: given a day-of-month, build the date for that day in the CURRENT month
+  function dateForDayThisMonth(day: number): Date {
+    const d = new Date(today.getFullYear(), today.getMonth(), day);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  // Helper: number of days between two dates (a - b), rounded
+  function daysBetween(a: Date, b: Date): number {
+    const MS_PER_DAY = 1000 * 60 * 60 * 24;
+    return Math.round((a.getTime() - b.getTime()) / MS_PER_DAY);
+  }
+
   // ===== Rule 1: Deadline reminder (today == paymentDeadlineDay) =====
-  const dueToday = await db.collection('houses').find({
-    paymentDeadlineDay: todayDay,
-    'currentStatus.isPaidInFull': false,
-  }).toArray();
+  const dueToday = await db
+    .collection('houses')
+    .find({
+      paymentDeadlineDay: today.getDate(),
+      'currentStatus.isPaidInFull': false,
+    })
+    .toArray();
 
   for (const house of dueToday) {
     if (await wasNotificationSent(db, house._id, 'REMINDER', currentMonth)) continue;
     results.push(await sendAndLog(db, house, 'REMINDER', currentMonth));
   }
 
-  // ===== Rule 2: Overdue (today == deadline + 1) =====
-  const oneDayAgo = new Date(today);
-  oneDayAgo.setDate(oneDayAgo.getDate() - 1);
-  const overdueDay = oneDayAgo.getDate();
+  // ===== Rule 2: Overdue (deadline was 3 days ago) =====
+  // For each house, compute the deadline date in the current month,
+  // then check if today is exactly 3 days after it.
+  const housesForOverdue = await db
+    .collection('houses')
+    .find({ 'currentStatus.isPaidInFull': false })
+    .toArray();
 
-  const overdueHouses = await db.collection('houses').find({
-    paymentDeadlineDay: overdueDay,
-    'currentStatus.isPaidInFull': false,
-  }).toArray();
+  for (const house of housesForOverdue) {
+    const deadline = dateForDayThisMonth(house.paymentDeadlineDay);
+    const diff = daysBetween(today, deadline);
 
-  for (const house of overdueHouses) {
-    if (await wasNotificationSent(db, house._id, 'OVERDUE', currentMonth)) continue;
-    results.push(await sendAndLog(db, house, 'OVERDUE', currentMonth));
+    if (diff === 3) {
+      if (await wasNotificationSent(db, house._id, 'OVERDUE', currentMonth)) continue;
+      results.push(await sendAndLog(db, house, 'OVERDUE', currentMonth));
+    }
   }
 
-  // ===== Rule 3: Final overdue (today == deadline + 3) =====
-  const threeDaysAgo = new Date(today);
-  threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-  const finalDay = threeDaysAgo.getDate();
+  // ===== Rule 3: Final overdue (deadline was 7 days ago) =====
+  for (const house of housesForOverdue) {
+    const deadline = dateForDayThisMonth(house.paymentDeadlineDay);
+    const diff = daysBetween(today, deadline);
 
-  const finalHouses = await db.collection('houses').find({
-    paymentDeadlineDay: finalDay,
-    'currentStatus.isPaidInFull': false,
-  }).toArray();
-
-  for (const house of finalHouses) {
-    if (await wasNotificationSent(db, house._id, 'FINAL_OVERDUE', currentMonth)) continue;
-    results.push(await sendAndLog(db, house, 'FINAL_OVERDUE', currentMonth));
+    if (diff === 7) {
+      if (await wasNotificationSent(db, house._id, 'FINAL_OVERDUE', currentMonth)) continue;
+      results.push(await sendAndLog(db, house, 'FINAL_OVERDUE', currentMonth));
+    }
   }
 
-  // ===== Rule 4: Promise broken (today == promiseDate + 1) =====
+  // ===== Rule 4: Promise broken (promise date was 1 day ago) =====
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
-  yesterday.setHours(0, 0, 0, 0);
-  
-  const tomorrow = new Date(yesterday);
-  tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const brokenPromises = await db.collection('payments').aggregate([
-    {
-      $match: {
-        promiseDate: { $gte: yesterday, $lt: tomorrow },
-        isFullPayment: false,
-      }
-    },
-    {
-      $lookup: {
-        from: 'houses',
-        localField: 'houseId',
-        foreignField: '_id',
-        as: 'house',
-      }
-    },
-    { $unwind: '$house' },
-    {
-      $match: {
-        'house.currentStatus.isPaidInFull': false,
-      }
-    }
-  ]).toArray();
+  const brokenPromises = await db
+    .collection('payments')
+    .aggregate([
+      {
+        $match: {
+          promiseDate: {
+            $gte: yesterday,
+            $lt: today,
+          },
+          isFullPayment: false,
+        },
+      },
+      {
+        $lookup: {
+          from: 'houses',
+          localField: 'houseId',
+          foreignField: '_id',
+          as: 'house',
+        },
+      },
+      { $unwind: '$house' },
+      {
+        $match: {
+          'house.currentStatus.isPaidInFull': false,
+        },
+      },
+    ])
+    .toArray();
 
   for (const payment of brokenPromises) {
     const house = payment.house;
     if (await wasNotificationSent(db, house._id, 'PROMISE_BROKEN', currentMonth)) continue;
-    
+
     const promiseDateStr = new Date(payment.promiseDate).toLocaleDateString();
-    results.push(await sendAndLog(db, house, 'PROMISE_BROKEN', currentMonth, promiseDateStr));
+    results.push(
+      await sendAndLog(db, house, 'PROMISE_BROKEN', currentMonth, promiseDateStr)
+    );
   }
 
   return {

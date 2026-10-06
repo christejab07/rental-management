@@ -15,8 +15,8 @@ A private property management system for landlords to track houses, tenants, and
 - **Dashboard** — Overview of total houses, expected rent, collected amount, and remaining balance
 - **Automated Email Notifications** — Sent daily via cron job:
   - Rent due reminders (on deadline day)
-  - Overdue notice (1 day after deadline)
-  - Final overdue notice (3 days after deadline)
+  - Overdue notice (3 days after deadline)
+  - Final overdue notice (1 week after deadline)
   - Promise-broken alerts (1 day after a promise date)
 - **Payment History** — Full audit trail per house, plus a global payments page
 - **Notification History** — See every email sent, with date, house, and type
