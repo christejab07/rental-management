@@ -39,7 +39,7 @@ export function renderRentNotificationEmail(props: RentNotificationProps): strin
     numberOfTenants,
     tenantNotes,
     promiseDate,
-    appUrl = 'http://localhost:3000',
+    appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
   } = props;
 
   const config = getNotificationConfig(type, {

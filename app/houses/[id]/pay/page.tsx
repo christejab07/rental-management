@@ -3,11 +3,16 @@
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { registerPayment } from '@/app/actions/payments';
+import { registerPayment, getAvailablePaymentMonths } from '@/app/actions/payments';
 import { formatCurrency } from '@/lib/utils';
 
 interface Props {
   params: Promise<{ id: string }>;
+}
+
+interface MonthOption {
+  value: string;
+  label: string;
 }
 
 export default function PayHousePage({ params }: Props) {
@@ -19,6 +24,9 @@ export default function PayHousePage({ params }: Props) {
   const [showPromiseDate, setShowPromiseDate] = useState(false);
   const [promiseDate, setPromiseDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [monthPaidFor, setMonthPaidFor] = useState<string>('');
+  const [availableMonths, setAvailableMonths] = useState<MonthOption[]>([]);
+  const [monthsLoading, setMonthsLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,6 +34,22 @@ export default function PayHousePage({ params }: Props) {
   const [monthlyRent, setMonthlyRent] = useState(0);
   const [houseNumber, setHouseNumber] = useState('');
   const [currentBalance, setCurrentBalance] = useState(0);
+  
+  // Fetch available months on mount
+  useEffect(() => {
+    getAvailablePaymentMonths(houseId)
+      .then(result => {
+        if ('months' in result) {
+          setAvailableMonths(result.months);
+          // Default to first available month (most recent)
+          if (result.months.length > 0) {
+            setMonthPaidFor(result.months[0].value);
+          }
+        }
+      })
+      .catch(err => console.error('Failed to fetch available months:', err))
+      .finally(() => setMonthsLoading(false));
+  }, [houseId]);
   
   useEffect(() => {
     fetch(`/api/houses/${houseId}`)
@@ -157,6 +181,34 @@ export default function PayHousePage({ params }: Props) {
                   : `Partial payment - Balance remaining: ${formatCurrency(currentBalance - parseFloat(amount || '0'))}`}
               </p>
             )}
+          </div>
+          
+          {/* Month Selection */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Month Paid For *
+            </label>
+            <select
+              name="monthPaidFor"
+              value={monthPaidFor}
+              onChange={(e) => setMonthPaidFor(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500"
+            >
+              {(() => {
+                const options = [];
+                const now = new Date();
+                for (let i = 0; i < 12; i++) {
+                  const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                  const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+                  const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                  options.push(<option key={value} value={value}>{label}</option>);
+                }
+                return options;
+              })()}
+            </select>
+            <p className="text-xs text-gray-500 mt-1">
+              Select which rent month this payment applies to
+            </p>
           </div>
           
           {/* Payment Method */}

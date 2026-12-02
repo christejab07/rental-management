@@ -48,6 +48,12 @@ export default async function HouseDetailPage({ params }: Props) {
           </div>
           <div className="flex flex-wrap gap-2 sm:gap-3">
             <Link
+              href="/houses"
+              className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-surface-100 text-sm"
+            >
+              Return to Houses
+            </Link>
+            <Link
               href={`/houses/${id}/edit`}
               className="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-surface-100 text-sm"
             >

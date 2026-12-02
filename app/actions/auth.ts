@@ -6,6 +6,83 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { ObjectId, Document, WithId } from 'mongodb';
 import { SafeUser } from '@/types';
+import { headers } from 'next/headers';
+
+// Rate limiter for login attempts
+interface RateLimitEntry {
+  count: number;
+  firstAttempt: number;
+  lockedUntil?: number;
+}
+
+const loginAttempts = new Map<string, RateLimitEntry>();
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_DURATION = 15 * 60 * 1000; // 15 minutes
+const WINDOW_DURATION = 15 * 60 * 1000; // 15 minutes
+
+// Cleanup old entries every 5 minutes
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts.entries()) {
+    if (entry.lockedUntil && entry.lockedUntil < now) {
+      loginAttempts.delete(key);
+    } else if (!entry.lockedUntil && entry.firstAttempt + WINDOW_DURATION < now) {
+      loginAttempts.delete(key);
+    }
+  }
+}, 5 * 60 * 1000);
+
+async function getClientIdentifier(): Promise<string> {
+  const headersList = await headers();
+  const forwarded = headersList.get('x-forwarded-for');
+  const ip = forwarded ? forwarded.split(',')[0].trim() : headersList.get('x-real-ip') || 'unknown';
+  return ip;
+}
+
+function checkRateLimit(identifier: string): { allowed: boolean; retryAfter?: number } {
+  const now = Date.now();
+  const entry = loginAttempts.get(identifier);
+  
+  if (!entry) {
+    return { allowed: true };
+  }
+  
+  // Check if currently locked out
+  if (entry.lockedUntil && entry.lockedUntil > now) {
+    return { allowed: false, retryAfter: Math.ceil((entry.lockedUntil - now) / 1000) };
+  }
+  
+  // Reset if window expired
+  if (entry.firstAttempt + WINDOW_DURATION < now) {
+    loginAttempts.delete(identifier);
+    return { allowed: true };
+  }
+  
+  // Check if max attempts reached
+  if (entry.count >= MAX_ATTEMPTS) {
+    const lockedUntil = now + LOCKOUT_DURATION;
+    loginAttempts.set(identifier, { ...entry, lockedUntil });
+    return { allowed: false, retryAfter: LOCKOUT_DURATION / 1000 };
+  }
+  
+  return { allowed: true };
+}
+
+function recordFailedAttempt(identifier: string): void {
+  const now = Date.now();
+  const entry = loginAttempts.get(identifier);
+  
+  if (!entry) {
+    loginAttempts.set(identifier, { count: 1, firstAttempt: now });
+  } else {
+    entry.count += 1;
+    loginAttempts.set(identifier, entry);
+  }
+}
+
+function clearAttempts(identifier: string): void {
+  loginAttempts.delete(identifier);
+}
 
 // Helper to convert MongoDB document to a plain serializable shape for client props.
 function documentToSafeUser(doc: WithId<Document>): SafeUser {
@@ -29,6 +106,26 @@ export async function createUser(formData: FormData) {
   
   if (!name || !email || !password) {
     return { error: 'All fields are required' };
+  }
+
+  // Sanitize and validate name
+  const sanitizedName = name.trim().slice(0, 100).replace(/[<>]/g, '');
+  if (!sanitizedName) {
+    return { error: 'Name is required' };
+  }
+
+  // Validate email format
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return { error: 'Invalid email format' };
+  }
+
+  // Validate password strength
+  if (password.length < 6) {
+    return { error: 'Password must be at least 6 characters' };
+  }
+  if (password.length > 128) {
+    return { error: 'Password too long' };
   }
   
   // Get current user - MUST be super_admin
@@ -55,7 +152,7 @@ export async function createUser(formData: FormData) {
   const hashedPassword = await hashPassword(password);
   
   await db.collection('users').insertOne({
-    name,
+    name: sanitizedName,
     email,
     password: hashedPassword,
     role,
@@ -75,19 +172,33 @@ export async function loginUser(formData: FormData) {
   if (!email || !password) {
     return { error: 'Email and password are required' };
   }
-  
+
+  // Rate limiting by IP
+  const clientIp = await getClientIdentifier();
+  const rateLimit = checkRateLimit(clientIp);
+  if (!rateLimit.allowed) {
+    return { 
+      error: `Too many login attempts. Please try again in ${Math.ceil(rateLimit.retryAfter / 60)} minutes.` 
+    };
+  }
+
   const client = await clientPromise;
   const db = client.db('rental_system');
   
   const user = await db.collection('users').findOne({ email });
   if (!user) {
+    recordFailedAttempt(clientIp);
     return { error: 'Invalid email or password' };
   }
   
   const isValid = await verifyPassword(password, user.password);
   if (!isValid) {
+    recordFailedAttempt(clientIp);
     return { error: 'Invalid email or password' };
   }
+  
+  // Clear attempts on successful login
+  clearAttempts(clientIp);
   
   const token = generateToken(user._id, user.email);
   

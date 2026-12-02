@@ -8,8 +8,8 @@ import { House } from "@/types";
 import { HouseData } from "@/types/house";
 
 // Helper to check if user can modify data
-function canModify(user: any): boolean {
-  return user && (user.role === "super_admin" || user.role === "admin");
+function canModify(user: SafeUser | null): boolean {
+  return !!user && (user.role === "super_admin" || user.role === "admin");
 }
 
 // Helper to convert MongoDB document to HouseData
@@ -51,22 +51,27 @@ export async function addHouse(formData: FormData) {
   const paymentDeadlineDay = parseInt(
     formData.get("paymentDeadlineDay") as string,
   );
-  const notificationEmail = formData.get("notificationEmail") as string;
   const numberOfTenants = parseInt(formData.get("numberOfTenants") as string);
   const tenantNotes = formData.get("tenantNotes") as string;
 
-  // Validation
-  if (
-    !houseNumber ||
-    !monthlyRent ||
-    !paymentDeadlineDay ||
-    !notificationEmail
-  ) {
-    return { error: "All required fields must be filled" };
+  // Sanitize and validate inputs
+  const sanitizedHouseNumber = houseNumber.trim().slice(0, 50).replace(/[<>]/g, '');
+  const sanitizedTenantNotes = tenantNotes.trim().slice(0, 500).replace(/[<>]/g, '');
+
+  if (!sanitizedHouseNumber) {
+    return { error: "House number is required" };
   }
 
-  if (paymentDeadlineDay < 1 || paymentDeadlineDay > 31) {
+  if (!monthlyRent || monthlyRent <= 0) {
+    return { error: "Monthly rent must be greater than 0" };
+  }
+
+  if (!paymentDeadlineDay || paymentDeadlineDay < 1 || paymentDeadlineDay > 31) {
     return { error: "Payment deadline day must be between 1 and 31" };
+  }
+
+  if (numberOfTenants && (numberOfTenants < 1 || numberOfTenants > 100)) {
+    return { error: "Number of tenants must be between 1 and 100" };
   }
 
   const client = await clientPromise;
@@ -75,7 +80,7 @@ export async function addHouse(formData: FormData) {
   // Check if house number already exists
   const existingHouse = await db
     .collection("houses")
-    .findOne({ houseNumber, ownerId: new ObjectId(currentUser._id) });
+    .findOne({ houseNumber: sanitizedHouseNumber, ownerId: new ObjectId(currentUser._id) });
   if (existingHouse) {
     return { error: "House number already exists" };
   }
@@ -84,12 +89,12 @@ export async function addHouse(formData: FormData) {
 
   const newHouse: Omit<House, "_id"> = {
     ownerId: new ObjectId(currentUser._id),
-    houseNumber,
+    houseNumber: sanitizedHouseNumber,
     monthlyRent,
     paymentDeadlineDay,
-    notificationEmail,
+    notificationEmail: currentUser.email,
     numberOfTenants: numberOfTenants || 1,
-    tenantNotes: tenantNotes || "",
+    tenantNotes: sanitizedTenantNotes,
     currentStatus: {
       month: currentMonth,
       totalPaid: 0,
@@ -121,7 +126,10 @@ export async function getAllHouses(): Promise<{ houses: HouseData[] } | { error:
   const db = client.db("rental_system");
 
   const currentMonth = getCurrentMonth();
-  const today = new Date().getDate();
+  const now = new Date();
+  const today = now.getDate();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // 1-12
 
   const docs = await db
     .collection("houses")
@@ -133,6 +141,26 @@ export async function getAllHouses(): Promise<{ houses: HouseData[] } | { error:
       },
       {
         $addFields: {
+          // Compute last day of current month
+          lastDayOfMonth: {
+            $dayOfMonth: {
+              $subtract: [
+                { $dateFromParts: { year: year, month: month + 1, day: 1 } },
+                1000 * 60 * 60 * 24 // 1 day in ms
+              ]
+            }
+          },
+          // Effective deadline day (capped at month end)
+          effectiveDeadlineDay: {
+            $min: ["$paymentDeadlineDay", {
+              $dayOfMonth: {
+                $subtract: [
+                  { $dateFromParts: { year: year, month: month + 1, day: 1 } },
+                  1000 * 60 * 60 * 24
+                ]
+              }
+            }]
+          },
           paymentStatus: {
             $switch: {
               branches: [
@@ -160,7 +188,7 @@ export async function getAllHouses(): Promise<{ houses: HouseData[] } | { error:
                     $and: [
                       { $eq: ["$currentStatus.month", currentMonth] },
                       { $eq: ["$currentStatus.totalPaid", 0] },
-                      { $lt: ["$paymentDeadlineDay", today] },
+                      { $lt: ["$effectiveDeadlineDay", today] },
                     ],
                   },
                   then: "OVERDUE",
@@ -239,9 +267,28 @@ export async function updateHouse(houseId: string, formData: FormData) {
   const paymentDeadlineDay = parseInt(
     formData.get("paymentDeadlineDay") as string,
   );
-  const notificationEmail = formData.get("notificationEmail") as string;
   const numberOfTenants = parseInt(formData.get("numberOfTenants") as string);
   const tenantNotes = formData.get("tenantNotes") as string;
+
+  // Sanitize and validate inputs
+  const sanitizedHouseNumber = houseNumber.trim().slice(0, 50).replace(/[<>]/g, '');
+  const sanitizedTenantNotes = tenantNotes.trim().slice(0, 500).replace(/[<>]/g, '');
+
+  if (!sanitizedHouseNumber) {
+    return { error: "House number is required" };
+  }
+
+  if (!monthlyRent || monthlyRent <= 0) {
+    return { error: "Monthly rent must be greater than 0" };
+  }
+
+  if (!paymentDeadlineDay || paymentDeadlineDay < 1 || paymentDeadlineDay > 31) {
+    return { error: "Payment deadline day must be between 1 and 31" };
+  }
+
+  if (numberOfTenants && (numberOfTenants < 1 || numberOfTenants > 100)) {
+    return { error: "Number of tenants must be between 1 and 100" };
+  }
 
   const client = await clientPromise;
   const db = client.db("rental_system");
@@ -260,12 +307,11 @@ export async function updateHouse(houseId: string, formData: FormData) {
     { _id: new ObjectId(houseId) },
     {
       $set: {
-        houseNumber,
+        houseNumber: sanitizedHouseNumber,
         monthlyRent,
         paymentDeadlineDay,
-        notificationEmail,
         numberOfTenants,
-        tenantNotes: tenantNotes || "",
+        tenantNotes: sanitizedTenantNotes,
         updatedAt: new Date(),
       },
     },

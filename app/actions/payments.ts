@@ -7,8 +7,8 @@ import { getCurrentUser } from './auth';
 import { PaymentData } from '@/types/payment';
 
 // Helper to check if user can modify data
-function canModify(user: any): boolean {
-  return user && (user.role === 'super_admin' || user.role === 'admin');
+function canModify(user: SafeUser | null): boolean {
+  return !!user && (user.role === 'super_admin' || user.role === 'admin');
 }
 
 // Helper to get current month string
@@ -53,6 +53,7 @@ export async function registerPayment(formData: FormData) {
   const method = formData.get('method') as 'MomoPay' | 'Cash';
   const promiseDate = formData.get('promiseDate') as string;
   const notes = formData.get('notes') as string;
+  const monthPaidFor = (formData.get('monthPaidFor') as string) || getCurrentMonth();
   
   // Validation
   if (!houseId || !amountPaid || !method) {
@@ -62,6 +63,25 @@ export async function registerPayment(formData: FormData) {
   if (amountPaid <= 0) {
     return { error: 'Amount must be greater than 0' };
   }
+
+  // Validate amount is reasonable (e.g., not more than 100 million)
+  if (amountPaid > 100000000) {
+    return { error: 'Amount exceeds maximum allowed' };
+  }
+
+  // Validate payment method
+  if (method !== 'MomoPay' && method !== 'Cash') {
+    return { error: 'Invalid payment method' };
+  }
+
+  // Validate monthPaidFor format (YYYY-MM-01)
+  const monthRegex = /^\d{4}-\d{2}-01$/;
+  if (!monthRegex.test(monthPaidFor)) {
+    return { error: 'Invalid month format' };
+  }
+
+  // Sanitize notes
+  const sanitizedNotes = notes ? notes.trim().slice(0, 500).replace(/[<>]/g, '') : '';
   
   const client = await clientPromise;
   const db = client.db('rental_system');
@@ -77,13 +97,14 @@ export async function registerPayment(formData: FormData) {
   }
   
   const currentMonth = getCurrentMonth();
+  const isCurrentMonth = monthPaidFor === currentMonth;
   
-  // Calculate current month's total payments
+  // Calculate total payments for the selected month
   const existingPayments = await db.collection('payments').aggregate([
     { 
       $match: { 
         houseId: new ObjectId(houseId),
-        monthPaidFor: currentMonth 
+        monthPaidFor: monthPaidFor 
       } 
     },
     { 
@@ -99,16 +120,30 @@ export async function registerPayment(formData: FormData) {
   const balanceRemaining = house.monthlyRent - newTotal;
   
   // Create payment record
-  const payment = {
+  const payment: {
+    houseId: ObjectId;
+    houseNumber: string;
+    amountPaid: number;
+    paymentDate: Date;
+    paymentMethod: 'MomoPay' | 'Cash';
+    monthPaidFor: string;
+    isFullPayment: boolean;
+    balanceAfterPayment: number;
+    notes: string;
+    recordedBy: string;
+    recordedByName: string;
+    createdAt: Date;
+    promiseDate?: Date;
+  } = {
     houseId: new ObjectId(houseId),
     houseNumber: house.houseNumber,
     amountPaid,
     paymentDate: new Date(),
     paymentMethod: method,
-    monthPaidFor: currentMonth,
+    monthPaidFor: monthPaidFor,
     isFullPayment: balanceRemaining <= 0,
     balanceAfterPayment: balanceRemaining,
-    notes: notes || '',
+    notes: sanitizedNotes,
     recordedBy: currentUser._id,
     recordedByName: currentUser.name,
     createdAt: new Date(),
@@ -116,26 +151,28 @@ export async function registerPayment(formData: FormData) {
   
   // Add promise date if partial payment
   if (promiseDate && balanceRemaining > 0) {
-    (payment as any).promiseDate = new Date(promiseDate);
+    payment.promiseDate = new Date(promiseDate);
   }
   
   // Insert payment
   await db.collection('payments').insertOne(payment);
   
-  // Update house status
-  await db.collection('houses').updateOne(
-    { _id: new ObjectId(houseId) },
-    {
-      $set: {
-        'currentStatus.month': currentMonth,
-        'currentStatus.totalPaid': newTotal,
-        'currentStatus.balanceRemaining': balanceRemaining,
-        'currentStatus.isPaidInFull': balanceRemaining <= 0,
-        'currentStatus.lastPaymentDate': new Date(),
-        updatedAt: new Date(),
+  // Update house status ONLY for current month
+  if (isCurrentMonth) {
+    await db.collection('houses').updateOne(
+      { _id: new ObjectId(houseId) },
+      {
+        $set: {
+          'currentStatus.month': currentMonth,
+          'currentStatus.totalPaid': newTotal,
+          'currentStatus.balanceRemaining': balanceRemaining,
+          'currentStatus.isPaidInFull': balanceRemaining <= 0,
+          'currentStatus.lastPaymentDate': new Date(),
+          updatedAt: new Date(),
+        }
       }
-    }
-  );
+    );
+  }
   
   revalidatePath('/dashboard');
   revalidatePath('/houses');
@@ -213,4 +250,71 @@ export async function getAllPayments(): Promise<{ payments: PaymentData[] } | { 
   const payments: PaymentData[] = docs.map(doc => documentToPaymentData(doc as WithId<Document>));
   
   return { payments };
+}
+
+// Get available payment months for a house (excludes fully paid months and months before house creation)
+export async function getAvailablePaymentMonths(houseId: string): Promise<
+  { months: { value: string; label: string }[] } | { error: string }
+> {
+  const currentUser = await getCurrentUser();
+  
+  if (!currentUser) {
+    return { error: 'You must be logged in' };
+  }
+  
+  const client = await clientPromise;
+  const db = client.db('rental_system');
+  
+  // Verify ownership
+  const house = await db.collection('houses').findOne({ 
+    _id: new ObjectId(houseId),
+    ownerId: new ObjectId(currentUser._id)
+  }, { projection: { createdAt: 1 } });
+  
+  if (!house) {
+    return { error: 'House not found or you do not have permission' };
+  }
+  
+  // Get months already paid in full
+  const paidInFull = await db.collection('payments')
+    .distinct('monthPaidFor', { 
+      houseId: new ObjectId(houseId),
+      isFullPayment: true 
+    });
+  
+  const paidInFullSet = new Set(paidInFull);
+  
+  // Calculate min month (house creation month, start of month)
+  const createdAt = house.createdAt instanceof Date ? house.createdAt : new Date(house.createdAt);
+  const minMonth = `${createdAt.getFullYear()}-${String(createdAt.getMonth() + 1).padStart(2, '0')}-01`;
+  
+  // Current month
+  const currentMonth = getCurrentMonth();
+  
+  // Build available months list
+  const months: { value: string; label: string }[] = [];
+  const [minYear, minMonthNum] = minMonth.split('-').map(Number);
+  const [curYear, curMonthNum] = currentMonth.split('-').map(Number);
+  
+  for (let year = minYear; year <= curYear; year++) {
+    const startMonth = year === minYear ? minMonthNum : 1;
+    const endMonth = year === curYear ? curMonthNum : 12;
+    
+    for (let month = startMonth; month <= endMonth; month++) {
+      const value = `${year}-${String(month).padStart(2, '0')}-01`;
+      
+      // Skip if already paid in full
+      if (paidInFullSet.has(value)) continue;
+      
+      const date = new Date(year, month - 1, 1);
+      const label = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      
+      months.push({ value, label });
+    }
+  }
+  
+  // Sort descending (most recent first)
+  months.sort((a, b) => b.value.localeCompare(a.value));
+  
+  return { months };
 }
