@@ -5,6 +5,7 @@ import { ObjectId, WithId, Document } from 'mongodb';
 import { revalidatePath } from 'next/cache';
 import { getCurrentUser } from './auth';
 import { PaymentData } from '@/types/payment';
+import { SafeUser } from '@/types';
 
 // Helper to check if user can modify data
 function canModify(user: SafeUser | null): boolean {

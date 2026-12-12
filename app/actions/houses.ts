@@ -4,7 +4,7 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId, WithId, Document } from "mongodb";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "./auth";
-import { House } from "@/types";
+import { House, SafeUser } from "@/types";
 import { HouseData } from "@/types/house";
 
 // Helper to check if user can modify data

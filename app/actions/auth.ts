@@ -178,7 +178,7 @@ export async function loginUser(formData: FormData) {
   const rateLimit = checkRateLimit(clientIp);
   if (!rateLimit.allowed) {
     return { 
-      error: `Too many login attempts. Please try again in ${Math.ceil(rateLimit.retryAfter / 60)} minutes.` 
+      error: `Too many login attempts. Please try again in ${Math.ceil(rateLimit.retryAfter! / 60)} minutes.` 
     };
   }
 
