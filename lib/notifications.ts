@@ -22,6 +22,12 @@ function getCurrentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 }
 
+// Helper: get effective deadline day (caps at last day of month)
+function getEffectiveDeadlineDay(year: number, month: number, deadlineDay: number): number {
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  return Math.min(deadlineDay, daysInMonth);
+}
+
 // Helper: has this type of notification been sent for this house + month?
 async function wasNotificationSent(
   db: any,
@@ -108,11 +114,14 @@ export async function sendNotificationsForToday(): Promise<{
   today.setHours(0, 0, 0, 0); // normalize to midnight
 
   const currentMonth = getCurrentMonth();
+  const todayDay = today.getDate();
+  const effectiveTodayDeadline = getEffectiveDeadlineDay(today.getFullYear(), today.getMonth(), todayDay);
   const results: NotificationResult[] = [];
 
-  // Helper: given a day-of-month, build the date for that day in the CURRENT month
+  // Helper: given a day-of-month, build the date for that day in the CURRENT month (capped at month end)
   function dateForDayThisMonth(day: number): Date {
-    const d = new Date(today.getFullYear(), today.getMonth(), day);
+    const effectiveDay = getEffectiveDeadlineDay(today.getFullYear(), today.getMonth(), day);
+    const d = new Date(today.getFullYear(), today.getMonth(), effectiveDay);
     d.setHours(0, 0, 0, 0);
     return d;
   }
@@ -123,11 +132,11 @@ export async function sendNotificationsForToday(): Promise<{
     return Math.round((a.getTime() - b.getTime()) / MS_PER_DAY);
   }
 
-  // ===== Rule 1: Deadline reminder (today == paymentDeadlineDay) =====
+  // ===== Rule 1: Deadline reminder (today == effective paymentDeadlineDay) =====
   const dueToday = await db
     .collection('houses')
     .find({
-      paymentDeadlineDay: today.getDate(),
+      paymentDeadlineDay: { $in: [todayDay, effectiveTodayDeadline] },
       'currentStatus.isPaidInFull': false,
     })
     .toArray();

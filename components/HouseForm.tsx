@@ -112,20 +112,6 @@ export default function HouseForm({ mode, house }: HouseFormProps) {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notification Email *
-              </label>
-              <input
-                name="notificationEmail"
-                type="email"
-                required
-                defaultValue={house?.notificationEmail}
-                placeholder="landlord@example.com"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
                 Number of Tenants
               </label>
               <input
